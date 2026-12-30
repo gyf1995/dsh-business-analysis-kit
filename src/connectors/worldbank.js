@@ -127,7 +127,7 @@ async function fetchJson(url, signal) {
   if (cached && Date.now() - cached.time < CACHE_TTL_MS) return cached.json;
   const response = await fetch(url, {
     signal: requestSignal(signal),
-    headers: { accept: 'application/json', 'user-agent': 'dsh-business-analysis-kit/0.2.0' },
+    headers: { accept: 'application/json', 'user-agent': 'dsh-business-analysis-kit/0.3.0' },
   });
   if (!response.ok) throw new Error(`World Bank API request failed with HTTP ${response.status}.`);
   const json = await response.json();

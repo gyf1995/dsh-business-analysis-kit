@@ -1,7 +1,7 @@
 {
   "name": "dsh-business-analysis-kit",
-  "version": "0.2.0",
-  "description": "Business analysis workbench for DeepSeek Harness: methods, deterministic calculators, World Bank macro data connector, and Markdown/JSON/Word/PowerPoint/Excel report export.",
+  "version": "0.3.0",
+  "description": "Business analysis workbench for DeepSeek Harness: methods, deterministic calculators, World Bank macro data connector, selected-text translation, and Markdown/JSON/Word/PowerPoint/Excel report export.",
   "license": "MIT",
   "author": "花云 <15033649604@163.com>",
   "homepage": "https://github.com/gyf1995/dsh-business-analysis-kit#readme",
@@ -49,7 +49,8 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-message-quotes"
       ]
     }
   },

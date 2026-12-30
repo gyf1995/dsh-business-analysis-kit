@@ -43,5 +43,22 @@ return {
       name: 'main',
       key: PANEL_ID,
     }, () => h(WorkbenchPage, { ctx, store })));
+
+    ctx.slots.inject('conversation.chat.selection-actions', () => ctx.slots.register({
+      name: 'conversation.chat.selection-actions',
+      id: 'business-analysis-translate',
+      order: 10,
+    }, (props) => h(TranslateSelectionAction, {
+      ctx,
+      readText: props.readText,
+      clearSelection: props.clearSelection,
+      dismiss: props.dismiss,
+    })));
+
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'business-analysis-translate-overlay',
+      order: 20,
+    }, () => h(TranslateOverlay, { ctx })));
   },
 };

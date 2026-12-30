@@ -16,6 +16,7 @@ import {
   reportFilename,
   sanitizeReportBaseName,
 } from '../src/report/export.js';
+import { translateSelection } from '../src/translate.js';
 import {
   WORLD_BANK_CATALOG,
   parseCountries,
@@ -279,9 +280,10 @@ assert.ok(registered.tools.has('business_break_even'));
 assert.ok(registered.tools.has('business_unit_economics'));
 assert.ok(registered.tools.has('business_macro_data'));
 assert.ok(registered.tools.has('business_report'));
-assert.equal(registered.routes.length, 2);
+assert.equal(registered.routes.length, 3);
 assert.ok(registered.routes.some((route) => route.path === '/business-analysis-kit/macro'));
 assert.ok(registered.routes.some((route) => route.path === '/business-analysis-kit/report'));
+assert.ok(registered.routes.some((route) => route.path === '/business-analysis-kit/translate'));
 assert.ok(registered.skills.has('business-analysis'));
 assert.match(registered.skills.get('business-analysis').content, /TAM/);
 assert.ok(registered.services.has('businessAnalysis'));
@@ -350,7 +352,122 @@ assert.equal(reportResponse.statusCode, 200);
 assert.match(reportBody.toString('utf8'), /^# Example report/);
 assert.equal(decodeURIComponent(reportFilenameHeader), 'route-test.md');
 
-// Client bundle loads and registers the sidebar footer entry and main panel.
+const translateRoute = registered.routes.find((route) => route.path === '/business-analysis-kit/translate');
+const youdaoPayload = {
+  ec: {
+    word: [{
+      usphone: 'ˈsɜːrvɪs',
+      trs: [
+        { tr: [{ l: { i: ['n. 服务；服役；仪式；维修'] } }] },
+        { tr: [{ l: { i: ['v. 维修，检修；为……提供服务'] } }] },
+      ],
+    }],
+  },
+  web_trans: {
+    'web-translation': [
+      { key: 'service', trans: [{ value: '服务' }] },
+    ],
+  },
+};
+const originalFetch = globalThis.fetch;
+const fetchCalls = [];
+let youdaoAvailable = true;
+let bingFailuresRemaining = 0;
+let bingFailureStatus = 0;
+function jsonResponse(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+globalThis.fetch = async (url, init = {}) => {
+  const href = String(url);
+  fetchCalls.push({ href, init });
+  if (href.startsWith('https://dict.youdao.com/jsonapi')) {
+    if (!youdaoAvailable) return new Response('unavailable', { status: 503 });
+    return jsonResponse(youdaoPayload);
+  }
+  if (href.startsWith('https://edge.microsoft.com/translate/translatetext')) {
+    if (bingFailuresRemaining > 0) {
+      bingFailuresRemaining -= 1;
+      throw new Error('temporary network error');
+    }
+    if (bingFailureStatus) return new Response('unavailable', { status: bingFailureStatus });
+    const source = JSON.parse(init.body)[0];
+    const translations = {
+      'The quick brown fox jumps over the lazy dog.': '那只敏捷的棕色狐狸跳过了懒狗。',
+      hello: '你好',
+      chrome: '铬',
+    };
+    return jsonResponse([{ translations: [{ text: translations[source] || '示例译文' }] }]);
+  }
+  throw new Error(`Unexpected fetch: ${href}`);
+};
+async function requestTranslation(payload) {
+  let body = '';
+  const request = new EventEmitter();
+  request.method = 'POST';
+  request.headers = { 'content-type': 'application/json' };
+  const response = {
+    setHeader() {},
+    end(chunk) { body = String(chunk); },
+  };
+  const pending = translateRoute.handler(request, response);
+  process.nextTick(() => {
+    request.emit('data', Buffer.from(JSON.stringify(payload)));
+    request.emit('end');
+  });
+  await pending;
+  return { status: response.statusCode, payload: JSON.parse(body) };
+}
+
+const translated = await requestTranslation({ text: 'hello' });
+assert.equal(translated.status, 200);
+assert.match(translated.payload.translation, /n\. 服务/);
+assert.equal(translated.payload.phonetic, '/ˈsɜːrvɪs/');
+const youdaoCall = fetchCalls.find((call) => call.href.startsWith('https://dict.youdao.com/jsonapi'));
+assert.ok(youdaoCall);
+assert.match(youdaoCall.href, /[?&]q=hello(?:&|$)/);
+const wrappedWord = await translateSelection('`hello`');
+assert.match(wrappedWord.translation, /n\. 服务/);
+assert.equal(wrappedWord.phonetic, '/ˈsɜːrvɪs/');
+
+const sentenceTranslation = await requestTranslation({
+  text: 'The quick brown fox jumps over the lazy dog.',
+});
+assert.equal(sentenceTranslation.status, 200);
+assert.equal(sentenceTranslation.payload.translation, '那只敏捷的棕色狐狸跳过了懒狗。');
+assert.equal(sentenceTranslation.payload.phonetic, '');
+const bingCall = fetchCalls.find((call) => call.href.startsWith('https://edge.microsoft.com/translate/translatetext'));
+assert.ok(bingCall);
+assert.equal(bingCall.init.method, 'POST');
+assert.equal(JSON.parse(bingCall.init.body)[0], 'The quick brown fox jumps over the lazy dog.');
+assert.match(bingCall.href, /[?&]to=zh-Hans(?:&|$)/);
+
+const emptyTranslation = await requestTranslation({ text: '   ' });
+assert.equal(emptyTranslation.status, 400);
+assert.equal(emptyTranslation.payload.error, 'EMPTY_TEXT');
+
+youdaoAvailable = false;
+const fallbackTranslation = await requestTranslation({ text: 'chrome' });
+assert.equal(fallbackTranslation.status, 200);
+assert.equal(fallbackTranslation.payload.translation, '铬');
+youdaoAvailable = true;
+
+bingFailuresRemaining = 1;
+const retriedTranslation = await requestTranslation({ text: 'The quick brown fox jumps over the lazy dog.' });
+assert.equal(retriedTranslation.status, 200);
+assert.equal(retriedTranslation.payload.translation, '那只敏捷的棕色狐狸跳过了懒狗。');
+youdaoAvailable = false;
+bingFailureStatus = 503;
+const failedTranslation = await requestTranslation({ text: 'unavailable' });
+assert.equal(failedTranslation.status, 502);
+assert.equal(failedTranslation.payload.error, 'TRANSLATION_HTTP_ERROR');
+bingFailureStatus = 0;
+youdaoAvailable = true;
+globalThis.fetch = originalFetch;
+
+// Client bundle loads and registers the workbench, selection action, and translation overlay.
 const clientCode = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
 let clientPlugin;
 const fakeReact = {
@@ -379,6 +496,17 @@ vm.runInNewContext(clientCode, {
   URL,
   URLSearchParams,
   Blob: class {},
+  AbortController,
+  fetch: async () => ({
+    ok: true,
+    status: 200,
+    async json() {
+      return {
+        translation: 'n. 服务；服役；仪式；维修',
+        phonetic: '/ˈsɜːrvɪs/',
+      };
+    },
+  }),
 });
 assert.ok(clientPlugin, 'client module did not return a plugin');
 assert.deepEqual(Array.from(clientPlugin.inject), ['slots', 'locale', 'layout']);
@@ -391,12 +519,18 @@ clientPlugin.apply({
   },
   layout: { selectPanel() {} },
 });
-assert.equal(clientRegistrations.length, 2);
+assert.equal(clientRegistrations.length, 4);
 assert.equal(clientRegistrations[0].options.name, 'sidebar.footer.action');
 assert.equal(clientRegistrations[0].options.id, 'business-analysis-entry');
 assert.equal(clientRegistrations[0].options.order, 7);
 assert.equal(clientRegistrations[1].options.name, 'main');
 assert.equal(clientRegistrations[1].options.key, 'business-analysis');
+assert.equal(clientRegistrations[2].options.name, 'conversation.chat.selection-actions');
+assert.equal(clientRegistrations[2].options.id, 'business-analysis-translate');
+assert.equal(clientRegistrations[2].options.order, 10);
+assert.equal(clientRegistrations[3].options.name, 'shell.overlay');
+assert.equal(clientRegistrations[3].options.id, 'business-analysis-translate-overlay');
+assert.equal(clientRegistrations[3].options.order, 20);
 // Render the footer entry once with hook stubs: catches missing scope bindings
 // such as an undefined JSX factory inside the slot component.
 const footerElement = clientRegistrations[0].component({ wide: true });
@@ -404,5 +538,35 @@ assert.equal(typeof footerElement[0], 'function');
 const footerTree = footerElement[0](footerElement[1]);
 assert.equal(footerTree[0], fakeReact.Fragment);
 assert.ok(footerTree.some((child) => Array.isArray(child) && child[0] === 'button'));
+
+const selectionElement = clientRegistrations[2].component({
+  readText: () => '`hello`',
+  clearSelection() {},
+  dismiss() {},
+});
+assert.equal(typeof selectionElement[0], 'function');
+const selectionTree = selectionElement[0](selectionElement[1]);
+assert.equal(selectionTree[0], fakeReact.Fragment);
+const translateButton = selectionTree.find((child) => Array.isArray(child) && child[0] === 'button');
+assert.ok(translateButton);
+assert.equal(translateButton[2], 'Translate');
+
+translateButton[1].onClick({
+  currentTarget: { getBoundingClientRect() { return { left: 100, right: 160, top: 120, bottom: 138 }; } },
+});
+await new Promise((resolve) => setTimeout(resolve, 20));
+
+const overlayElement = clientRegistrations[3].component({});
+assert.equal(typeof overlayElement[0], 'function');
+const overlayTree = overlayElement[0](overlayElement[1]);
+assert.equal(overlayTree[0], fakeReact.Fragment);
+function collectText(node) {
+  if (typeof node === 'string') return [node];
+  return Array.isArray(node) ? node.flatMap(collectText) : [];
+}
+const overlayText = collectText(overlayTree).join(' | ');
+assert.match(overlayText, /ˈsɜːrvɪs/);
+assert.match(overlayText, /n\. 服务/);
+assert.match(overlayText, /Word meaning/);
 
 console.log('All business-analysis-kit tests passed.');

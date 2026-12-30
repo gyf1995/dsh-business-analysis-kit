@@ -10,11 +10,14 @@ import {
   reportFilename,
   sanitizeReportBaseName,
 } from './report/export.js';
+import { translateSelection } from './translate.js';
 
 export const MACRO_ROUTE = '/business-analysis-kit/macro';
 export const REPORT_ROUTE = '/business-analysis-kit/report';
+export const TRANSLATE_ROUTE = '/business-analysis-kit/translate';
 
 const MAX_REPORT_BODY_BYTES = 1024 * 1024;
+const MAX_TRANSLATE_BODY_BYTES = 64 * 1024;
 
 function sendJson(res, status, payload) {
   res.statusCode = status;
@@ -114,6 +117,65 @@ async function serveReport(req, res) {
   }
 }
 
+function translateFailureStatus(code) {
+  if (code === 'TRANSLATION_TEXT_LIMIT') return 413;
+  if (code === 'TRANSLATION_TIMEOUT') return 504;
+  return 502;
+}
+
+async function serveTranslate(req, res) {
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'METHOD_NOT_ALLOWED' });
+    return;
+  }
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    sendJson(res, 415, { error: 'INVALID_CONTENT_TYPE' });
+    return;
+  }
+
+  let text;
+  try {
+    text = await readBody(req, MAX_TRANSLATE_BODY_BYTES);
+  } catch (error) {
+    const code = error && typeof error === 'object' && error.code === 'BODY_TOO_LARGE'
+      ? 'TRANSLATION_TEXT_LIMIT'
+      : 'INVALID_REQUEST';
+    sendJson(res, code === 'TRANSLATION_TEXT_LIMIT' ? 413 : 400, { error: code });
+    return;
+  }
+
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    sendJson(res, 400, { error: 'INVALID_REQUEST' });
+    return;
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    sendJson(res, 400, { error: 'INVALID_REQUEST' });
+    return;
+  }
+  const input = typeof body.text === 'string' ? body.text.trim() : '';
+  if (!input) {
+    sendJson(res, 400, { error: 'EMPTY_TEXT' });
+    return;
+  }
+
+  try {
+    const result = await translateSelection(input);
+    sendJson(res, 200, {
+      translation: result.translation,
+      phonetic: result.phonetic || '',
+    });
+  } catch (error) {
+    const code = error && typeof error === 'object' && typeof error.code === 'string'
+      ? error.code
+      : 'TRANSLATION_FAILED';
+    sendJson(res, translateFailureStatus(code), { error: code });
+  }
+}
+
 export function registerRoutes(ctx) {
   ctx.inject(['webServer'], (webCtx) => {
     webCtx.effect(() => webCtx.webServer.register({
@@ -126,6 +188,11 @@ export function registerRoutes(ctx) {
       path: REPORT_ROUTE,
       handler: (req, res) => serveReport(req, res),
     }), 'business-analysis-kit: report route');
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: TRANSLATE_ROUTE,
+      handler: (req, res) => serveTranslate(req, res),
+    }), 'business-analysis-kit: translate route');
   });
 }
 
