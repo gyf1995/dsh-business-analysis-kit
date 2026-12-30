@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Business analysis kit",
+    "description": "Adds a Business analysis workbench entry at the bottom of the left sidebar, an on-demand business-analysis skill, and deterministic tools: financial ratios, market sizing (TAM/SAM/SOM), weighted scorecard, DCF valuation with sensitivity, break-even, unit economics, World Bank macro data, and Markdown/JSON/Word/PowerPoint/Excel report export. Open the workbench to enter data, view results and export reports; ask in chat to let the agent use the skill and tools. Manual calculators use only the data you enter; the macro data tab fetches public World Bank Open Data through the local DSH host."
+  }
+}

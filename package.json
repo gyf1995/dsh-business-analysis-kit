@@ -1,0 +1,68 @@
+{
+  "name": "dsh-business-analysis-kit",
+  "version": "0.2.0",
+  "description": "Business analysis workbench for DeepSeek Harness: methods, deterministic calculators, World Bank macro data connector, and Markdown/JSON/Word/PowerPoint/Excel report export.",
+  "license": "MIT",
+  "author": "花云 <15033649604@163.com>",
+  "homepage": "https://github.com/gyf1995/dsh-business-analysis-kit#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gyf1995/dsh-business-analysis-kit.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gyf1995/dsh-business-analysis-kit/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "cordis",
+    "deepseek-harness",
+    "business-analysis",
+    "finance"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "docs",
+    "index.js",
+    "client.js",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "LICENSE",
+    "pnpm-workspace.yaml",
+    "build.mjs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.4.0-rc.2"
+  },
+  "scripts": {
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "docx": "^9.22.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "pptxgenjs": "^4.0.1"
+  }
+}
