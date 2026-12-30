@@ -121,7 +121,7 @@ node --check client.js
 
 ## 发布前
 
-- 本目录已关联公开仓库 <https://github.com/gyf1995/dsh-business-analysis-kit>；发布前将代码推送上去，并在仓库 About 中添加 `dsh-plugin`、`deepseek-harness`、`business-analysis` 等 topic。
+- 代码已推送到公开仓库 <https://github.com/gyf1995/dsh-business-analysis-kit>（`main` 分支）；仓库 About 已添加 `dsh-plugin`、`deepseek-harness`、`business-analysis`、`finance`、`world-bank` topics。
 - 在 README 或仓库简介中补充作者背景简介（当前【待补充】）。
 - 确认发布元数据：`license` 为 `MIT`、`author` 为 `花云`，根目录 `LICENSE` 已加入；如更换许可证，请同步更新 `LICENSE` 与 `package.json`。
 - 确认 `client.js` 已重新构建并包含在 `files` 中。
